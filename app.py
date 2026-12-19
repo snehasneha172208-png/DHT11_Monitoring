@@ -5,23 +5,13 @@ import re
 import pandas as pd
 from datetime import datetime
 from io import BytesIO
-import firebase_admin
-from firebase_admin import credentials, db
-import os
+
 st.set_page_config(
     page_title="Smart Sensor Monitoring",
     page_icon="🌡️",
     layout="wide"
 )
-# Firebase connection
-if not firebase_admin._apps:
-    cred = credentials.Certificate("firebase-key.json")
 
-    firebase_admin.initialize_app(cred, {
-        "databaseURL": "https://iot-temperature-monitori-6a3c9-default-rtdb.asia-southeast1.firebasedatabase.app"
-    })
-
-ref = db.reference("SensorData")
 st.title("DHT11 & Ultrasonic Sensor Monitoring")
 st.subheader("Live Temperature, Humidity and Distance")
 
@@ -64,7 +54,6 @@ with col2:
         st.rerun()
 
 if st.session_state.monitoring:
-
     try:
         line = st.session_state.ser.readline().decode(
             "utf-8", errors="ignore"
@@ -93,15 +82,8 @@ if st.session_state.monitoring:
                 "Humidity (%)": humidity,
                 "Distance (cm)": distance
             })
-            # Send sensor data to Firebase
-            ref.push({
-                "Time": current_time,
-                "Temperature": temperature,
-                "Humidity": humidity,
-                "Distance": distance
-            })
-        if st.session_state.data:
 
+        if st.session_state.data:
             latest = st.session_state.data[-1]
 
             st.divider()
