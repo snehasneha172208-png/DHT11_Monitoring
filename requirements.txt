@@ -1,0 +1,5 @@
+streamlit
+pyserial
+pandas
+firebase-admin
+openpyxl
