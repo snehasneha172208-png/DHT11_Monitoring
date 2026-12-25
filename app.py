@@ -1,163 +1,65 @@
 import streamlit as st
-import serial
-import time
-import re
 import pandas as pd
-from datetime import datetime
 from io import BytesIO
+import os
 
 st.set_page_config(
-    page_title="Smart Sensor Monitoring",
+    page_title="DHT11 Sensor Dashboard",
     page_icon="🌡️",
     layout="wide"
 )
 
-st.title("DHT11 & Ultrasonic Sensor Monitoring")
-st.subheader("Live Temperature, Humidity and Distance")
+st.title("DHT11 Sensor Monitoring Dashboard")
+st.subheader("Stored Temperature and Humidity Data")
 
-if "monitoring" not in st.session_state:
-    st.session_state.monitoring = False
+file_path = "DHT11_Live_Data.xlsx"
 
-if "ser" not in st.session_state:
-    st.session_state.ser = None
+if os.path.exists(file_path):
+    df = pd.read_excel(file_path)
 
-if "data" not in st.session_state:
-    st.session_state.data = []
+    df.columns = df.columns.str.strip()
 
-port = st.text_input("Arduino COM Port", "COM3")
+    if "Time" in df.columns and "Temperature" in df.columns and "Humidity" in df.columns:
 
-col1, col2 = st.columns(2)
+        df = df[["Time", "Temperature", "Humidity"]].dropna()
 
-with col1:
-    if st.button("Start Monitoring"):
-        try:
-            if st.session_state.ser is None or not st.session_state.ser.is_open:
-                st.session_state.ser = serial.Serial(
-                    port, 9600, timeout=1
-                )
-                time.sleep(2)
+        st.success("Stored sensor data loaded successfully!")
 
-            st.session_state.monitoring = True
+        latest = df.iloc[-1]
 
-        except Exception as e:
-            st.error(f"Connection Error: {e}")
+        col1, col2 = st.columns(2)
 
-with col2:
-    if st.button("Stop Monitoring"):
-        st.session_state.monitoring = False
+        col1.metric("Temperature", f"{latest['Temperature']} °C")
+        col2.metric("Humidity", f"{latest['Humidity']} %")
 
-        if st.session_state.ser is not None:
-            if st.session_state.ser.is_open:
-                st.session_state.ser.close()
-            st.session_state.ser = None
+        st.subheader("Temperature Graph")
+        st.line_chart(df.set_index("Time")["Temperature"])
 
-        st.rerun()
+        st.subheader("Humidity Graph")
+        st.line_chart(df.set_index("Time")["Humidity"])
 
-if st.session_state.monitoring:
-    try:
-        line = st.session_state.ser.readline().decode(
-            "utf-8", errors="ignore"
-        ).strip()
+        st.subheader("Complete Sensor Data")
+        st.dataframe(df, use_container_width=True)
 
-        match = re.search(
-            r"Temperature:\s*([-+]?\d+\.?\d*)\s*C.*?"
-            r"Humidity:\s*([-+]?\d+\.?\d*)\s*%.*?"
-            r"Distance:\s*([-+]?\d+\.?\d*)\s*cm",
-            line,
-            re.IGNORECASE
+        st.download_button(
+            "Download CSV",
+            df.to_csv(index=False).encode("utf-8"),
+            "Sensor_Data.csv",
+            "text/csv"
         )
 
-        if match:
-            temperature = float(match.group(1))
-            humidity = float(match.group(2))
-            distance = float(match.group(3))
+        excel_buffer = BytesIO()
+        df.to_excel(excel_buffer, index=False)
 
-            current_time = datetime.now().strftime(
-                "%Y-%m-%d %H:%M:%S"
-            )
+        st.download_button(
+            "Download Excel",
+            excel_buffer.getvalue(),
+            "Sensor_Data.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
 
-            st.session_state.data.append({
-                "Time": current_time,
-                "Temperature (C)": temperature,
-                "Humidity (%)": humidity,
-                "Distance (cm)": distance
-            })
-
-        if st.session_state.data:
-            latest = st.session_state.data[-1]
-
-            st.divider()
-            st.subheader("Live Sensor Readings")
-
-            c1, c2, c3 = st.columns(3)
-
-            c1.metric(
-                "Temperature",
-                f"{latest['Temperature (C)']} °C"
-            )
-
-            c2.metric(
-                "Humidity",
-                f"{latest['Humidity (%)']} %"
-            )
-
-            c3.metric(
-                "Distance",
-                f"{latest['Distance (cm)']} cm"
-            )
-
-            df = pd.DataFrame(st.session_state.data)
-
-            st.subheader("Sensor Data History")
-            st.dataframe(df, use_container_width=True)
-
-            st.subheader("Temperature Graph")
-            st.line_chart(
-                df.set_index("Time")["Temperature (C)"]
-            )
-
-            st.subheader("Humidity Graph")
-            st.line_chart(
-                df.set_index("Time")["Humidity (%)"]
-            )
-
-            st.subheader("Distance Graph")
-            st.line_chart(
-                df.set_index("Time")["Distance (cm)"]
-            )
-
-            csv_data = df.to_csv(index=False).encode("utf-8")
-
-            st.download_button(
-                "Download CSV",
-                csv_data,
-                "Sensor_Data.csv",
-                "text/csv"
-            )
-
-            excel_buffer = BytesIO()
-
-            df.to_excel(
-                excel_buffer,
-                index=False,
-                engine="openpyxl"
-            )
-
-            st.download_button(
-                "Download Excel",
-                excel_buffer.getvalue(),
-                "Sensor_Data.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            )
-
-        else:
-            st.info("Waiting for sensor data...")
-
-        time.sleep(1)
-        st.rerun()
-
-    except Exception as e:
-        st.error(f"Sensor Error: {e}")
+    else:
+        st.error("Excel column names do not match.")
 
 else:
-    st.info("Click Start Monitoring to receive sensor data.")
+    st.error("Excel file not found in project folder.")
